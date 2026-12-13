@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Sugar Flap",
+  "short_name": "Sugar Flap",
+  "description": "A cute, brutally hard candy-land flapper. Tap to flap through peppermint pillars, grab shields and earn medals as day turns to night.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#3fb4ff",
+  "theme_color": "#3fb4ff",
+  "categories": ["games", "entertainment"],
+  "lang": "en",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/title.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Title screen" },
+    { "src": "/screenshots/night.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Flying at night with a shield" },
+    { "src": "/screenshots/wide.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Sugar Flap on desktop" }
+  ]
+}

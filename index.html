@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#3fb4ff">
+<meta name="description" content="A cute, brutally hard candy-land flapper. Tap to flap through peppermint pillars, grab shields and earn medals as day turns to night.">
+<title>Sugar Flap</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sugar Flap">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Sugar Flap">
+<meta property="og:description" content="Tap to flap through candy pillars. How far can you get?">
+<meta property="og:image" content="/icons/icon-512.png">
+<link rel="preload" href="/fonts/lilita-one-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/nunito-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Lilita One';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/lilita-one-latin-400.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/nunito-latin-800.woff2) format('woff2')}
+</style>
+<style>
+/* VOICE: playful arcade, cartoon-chunky, one-tap simple
+   IDEA: a candy-land Flappy cabinet: bird threads peppermint pillars while the sky turns day → sunset → night → dawn
+   PICTURE: the game itself, full-bleed on phones, a framed portrait cabinet on desktop
+   COLOUR and TYPE: sky blue + candy pink + plum outline; Lilita One for display, Nunito for labels
+   LAYOUT: one portrait stage; HUD top, hint mid, medal legend above the ground, game-over card centred */
+:root{color-scheme:light dark;--bg:light-dark(#ffd6e5,#1e1230);--bg2:light-dark(#ffc4da,#271840);--out:#4a2238;--pink:#ff4f8b;--cream:#fff7ea}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none}
+body{position:fixed;inset:0;display:grid;place-items:center;background:repeating-linear-gradient(135deg,var(--bg) 0 28px,var(--bg2) 28px 56px);font:800 16px/1.3 Nunito,system-ui,sans-serif;color:var(--out);-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{position:relative;width:min(100vw,calc(100vh*.62));height:100vh;width:min(100vw,calc(100dvh*.62));height:100dvh;overflow:hidden;container-type:size;background:#4ec0ff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;outline:none}
+@media (min-aspect-ratio:3/4) and (min-height:560px){.stage{height:calc(100dvh - 40px);width:calc((100dvh - 40px)*.5625);border-radius:30px;box-shadow:0 0 0 6px #fff,0 0 0 10px var(--out),0 26px 60px rgba(40,10,30,.45)}}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ol{position:absolute;inset:0;pointer-events:none;text-align:center}
+.outl{color:#fff;text-shadow:3px 0 0 var(--out),-3px 0 0 var(--out),0 3px 0 var(--out),0 -3px 0 var(--out),2px 2px 0 var(--out),-2px -2px 0 var(--out),2px -2px 0 var(--out),-2px 2px 0 var(--out),0 6px 0 rgba(74,34,56,.35)}
+.score{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 7cqh);font:400 54px/1 'Lilita One',sans-serif;font-size:16cqw;transition:opacity .2s}
+.score.bump{animation:bump .18s ease-out}
+@keyframes bump{50%{transform:scale(1.18)}}
+.toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 7cqh + 19cqw);transform:translateX(-50%);padding:6px 14px;border-radius:99px;background:var(--cream);border:3px solid var(--out);font-size:15px;white-space:nowrap;opacity:0}
+.toast.go{animation:toast 1.6s ease-out}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,8px) scale(.8)}12%,75%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-6px)}}
+.hide{opacity:0!important;visibility:hidden}
+</style>
+<div class="stage" id="stage" role="application" aria-label="Sugar Flap game. Tap or press Space to flap." tabindex="0">
+<canvas id="cv"></canvas>
+<div class="ol" id="hud"><div class="score outl hide" id="score" aria-live="polite">0</div><div class="toast" id="toast"></div></div>
+
+<style>
+.ready{transition:opacity .25s}
+.logo{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + max(8cqh,66px));margin:0;font:400 60px/.95 'Lilita One',sans-serif;font-size:18cqw;letter-spacing:.01em;animation:bob 2.4s ease-in-out infinite}
+.logo span{display:block;color:#fff}
+.logo .p{color:#ffe1ec}
+.getready{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 13cqh);margin:0;font:400 42px/1 'Lilita One',sans-serif;font-size:12cqw;display:none}
+.ready.again .logo{display:none}.ready.again .getready{display:block}
+@keyframes bob{50%{transform:translateY(6px) rotate(-1.5deg)}}
+.tap{position:absolute;left:0;right:0;top:57%;display:grid;justify-items:center;gap:10px;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--out)}
+.ring{width:46px;height:46px;border-radius:50%;border:4px solid #fff;box-shadow:0 3px 0 var(--out);position:relative}
+.ring::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:4px solid #fff;animation:ring 1.2s ease-out infinite}
+@keyframes ring{to{transform:scale(1.9);opacity:0}}
+.keys{font-size:13px;opacity:.95;margin:0}
+.legend{position:absolute;left:0;right:0;bottom:calc(var(--ground,90px) + 14px);display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;padding:0 12px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px 5px 6px;border-radius:99px;background:var(--cream);border:3px solid var(--out);font-size:14px;white-space:nowrap}
+.chip .medal{width:22px;height:22px;border-width:2px}
+.chip.best{padding-left:11px}
+.medal{width:84px;height:84px;border-radius:50%;border:4px solid var(--out);display:grid;place-items:center;flex:none;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15),inset 0 5px 0 rgba(255,255,255,.55)}
+.medal svg{width:58%;height:58%;fill:rgba(255,255,255,.85);stroke:var(--out);stroke-width:1.4;stroke-linejoin:round}
+.chip .medal svg{display:none}
+.bronze{background:radial-gradient(circle at 35% 30%,#ffc58e,#d9823e 60%,#a8571f)}
+.silver{background:radial-gradient(circle at 35% 30%,#fff,#cfd8e2 60%,#94a3b4)}
+.gold{background:radial-gradient(circle at 35% 30%,#fff6b0,#ffd23f 55%,#e09a00)}
+.none{background:#f1e4ee;border-style:dashed;box-shadow:none}.none svg{fill:none;stroke:#c9a9bd}
+</style>
+<style>
+.inst{position:absolute;z-index:3;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);pointer-events:auto;display:none;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 10px;border:3px solid var(--out);border-radius:99px;background:var(--cream);color:var(--out);font:800 15px/1 Nunito,system-ui,sans-serif;box-shadow:0 4px 0 var(--out);cursor:pointer;touch-action:manipulation}
+.inst.on{display:inline-flex}
+.inst:active{transform:translateY(3px);box-shadow:0 1px 0 var(--out)}
+.inst:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.inst svg{width:20px;height:20px;fill:none;stroke:var(--out);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.ios{position:absolute;z-index:3;box-shadow:0 4px 0 var(--out);top:calc(env(safe-area-inset-top) + 68px);right:calc(env(safe-area-inset-right) + 12px);width:min(250px,70cqw);padding:12px 14px;border:3px solid var(--out);border-radius:16px;background:var(--cream);font-size:15px;text-align:left;display:none;pointer-events:auto}
+.ios.on{display:block}
+</style>
+<div class="ol ready" id="ready">
+  <button class="inst" id="install" type="button" aria-label="Install Sugar Flap"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Install</button>
+  <p class="ios" id="iosHint">To install on iPhone or iPad: tap the Share button in Safari, then choose <b>Add to Home Screen</b>.</p>
+  <h1 class="logo outl"><span>Sugar</span><span class="p">Flap</span></h1>
+  <p class="getready outl">Get ready!</p>
+  <div class="tap"><span class="ring"></span><span>Tap to flap</span><p class="keys">or click, or press Space</p></div>
+  <div class="legend">
+    <span class="chip"><span class="medal bronze"></span>10</span>
+    <span class="chip"><span class="medal silver"></span>20</span>
+    <span class="chip"><span class="medal gold"></span>30</span>
+    <span class="chip best" id="bestChip">Best 0</span>
+  </div>
+</div>
+
+<style>
+.paused{display:none;place-content:center;gap:6px;background:rgba(30,18,48,.35)}
+.paused.show{display:grid}
+.paused b{font:400 44px/1 'Lilita One',sans-serif}
+.paused span{color:#fff;font-size:17px;text-shadow:0 2px 0 var(--out)}
+</style>
+<div class="ol paused" id="paused"><b class="outl">Paused</b><span>Tap to keep flying</span></div>
+
+<style>
+.over{display:grid;place-items:center;padding:16px;opacity:0;visibility:hidden;transition:opacity .2s}
+.over.show{opacity:1;visibility:visible}
+.card{pointer-events:auto;cursor:default;width:min(86cqw,330px);background:var(--cream);border:4px solid var(--out);border-radius:24px;box-shadow:0 8px 0 var(--out);padding:18px 18px 20px;transform:translateY(30px) scale(.9)}
+.over.show .card{animation:pop .4s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes pop{to{transform:none}}
+.card h2{margin:0 0 14px;font:400 40px/1 'Lilita One',sans-serif;color:var(--pink);text-shadow:0 3px 0 var(--out)}
+.row{display:flex;align-items:center;gap:16px;text-align:left}
+.stats{display:grid;gap:8px;flex:1;margin:0}
+.stats div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:2px dashed #ecc9da;padding-bottom:5px}
+.stats dt{font-size:14px;opacity:.75}
+.stats dd{margin:0;font:400 30px/1 'Lilita One',sans-serif;font-variant-numeric:tabular-nums}
+.newbest.hide{display:none}
+.newbest{display:inline-block;margin:12px 0 0;padding:4px 12px;border-radius:99px;background:var(--pink);color:#fff;font-size:14px;transform:rotate(-3deg)}
+.hint{margin:10px 0 0;font-size:15px}
+.btn{margin-top:16px;width:100%;min-height:56px;border:3px solid var(--out);border-radius:16px;background:var(--pink);color:#fff;font:400 26px/1 'Lilita One',sans-serif;box-shadow:0 5px 0 var(--out);cursor:pointer;touch-action:manipulation;text-shadow:0 2px 0 rgba(74,34,56,.5)}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--out)}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn:disabled{filter:saturate(.5) brightness(.95)}
+</style>
+<div class="ol over" id="over">
+  <div class="card" role="dialog" aria-label="Game over">
+    <h2>Game over</h2>
+    <div class="row">
+      <div class="medal none" id="medal"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.8 6.2 6.7.7-5 4.6 1.4 6.7L12 17.3l-5.9 3.4 1.4-6.7-5-4.6 6.7-.7z"/></svg></div>
+      <dl class="stats"><div><dt>Score</dt><dd id="fScore">0</dd></div><div><dt>Best</dt><dd id="fBest">0</dd></div></dl>
+    </div>
+    <span class="newbest hide" id="newBest">New best!</span>
+    <p class="hint" id="hint">Reach 10 for bronze</p>
+    <button class="btn" id="again" type="button">Play again</button>
+  </div>
+</div>
+
+<style>
+.flash{background:#fff;opacity:0}.flash.go{animation:fl .32s ease-out}
+@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+</style>
+<div class="ol flash" id="flash"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const stage=$('stage'),cv=$('cv'),ctx=cv.getContext('2d');
+const scoreEl=$('score'),toastEl=$('toast'),readyEl=$('ready'),overEl=$('over'),pausedEl=$('paused'),flashEl=$('flash'),againBtn=$('again');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Tuning: close to the original's ratios, scaled to a 360-wide field
+const W=360,GROUND=92,PW=64,CAPH=26,GAP=122,SPACING=212,SPEED=150,G=1550,FLAP=-450,MAXF=640,BR=13,BX=108,STEP=1/120;
+const OUT='#4a2238';
+const THEMES=[{s:'#ff4f8b',c:'#ff6f9f'},{s:'#21c48f',c:'#38d6a2'},{s:'#ffb81f',c:'#ffc940'},{s:'#9a68ff',c:'#ae86ff'}];
+const SPR=['#ffffff','#ff4f8b','#4fc3ff','#ffe14f','#7be07b'];
+const LOLLI=[[255,92,140],[80,200,255],[255,205,60],[160,110,255],[60,210,150]];
+// Sky keyframes: day, sunset, night, dawn (each lasts 10 points)
+const KF=[
+ {top:[78,192,255],bot:[205,242,255],far:[160,224,176],near:[112,206,108],tint:[255,255,255],stars:0,cloud:1,sunY:.17,sunA:1,sunC:[255,236,140],moonY:1.3,moonA:0},
+ {top:[255,118,150],bot:[255,208,122],far:[214,160,150],near:[156,170,92],tint:[255,214,192],stars:0,cloud:.95,sunY:.62,sunA:1,sunC:[255,140,70],moonY:1.05,moonA:.3},
+ {top:[16,20,62],bot:[60,56,140],far:[46,58,112],near:[34,82,92],tint:[118,124,200],stars:1,cloud:.4,sunY:1.3,sunA:0,sunC:[255,140,70],moonY:.2,moonA:1},
+ {top:[118,138,228],bot:[255,196,214],far:[172,170,210],near:[108,170,128],tint:[232,214,240],stars:.25,cloud:.85,sunY:.72,sunA:.85,sunC:[255,196,150],moonY:.95,moonA:.25}
+];
+
+let dpr=1,sc=1,H=640,gy=H-GROUND,pats=[],shadeGrad=null;
+let state='ready',t=0,scroll=0,score=0,best=0,phase=0,pillars=[],pickups=[],parts=[],count=0;
+let shield=false,inv=0,shake=0,overT=0,canRestart=false;
+const bird={x:BX,y:300,vy:0,a:0,wing:0,dead:false};
+try{best=+localStorage.getItem('sugarflap.best')||0}catch(e){}
+$('bestChip').textContent='Best '+best;
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const hash=k=>{const s=Math.sin(k*127.1+11.7)*43758.5453;return s-Math.floor(s)};
+const mul=(c,tn)=>[c[0]*tn[0]/255,c[1]*tn[1]/255,c[2]*tn[2]/255];
+const css=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+
+const stars=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*.75,r:rnd(.6,1.7),w:rnd(1,4)}));
+const clouds=Array.from({length:6},(_,i)=>({x:i*75+rnd(0,40),y:rnd(.06,.42),s:rnd(.55,1.15),sp:rnd(.18,.4)}));
+
+function makePatterns(){
+  const k=dpr*sc,S=36,px=Math.ceil(S*k);
+  pats=THEMES.map(th=>{
+    const c=document.createElement('canvas');c.width=c.height=px;const g=c.getContext('2d');
+    g.scale(px/S,px/S);g.fillStyle='#fff9fb';g.fillRect(0,0,S,S);g.fillStyle=th.s;
+    const h=S/2,w=h/2;g.beginPath();
+    for(let i=-2;i<5;i++){g.moveTo(i*h,0);g.lineTo(i*h+w,0);g.lineTo(i*h+w-S,S);g.lineTo(i*h-S,S);g.closePath()}
+    g.fill();
+    const p=ctx.createPattern(c,'repeat');
+    if(p.setTransform&&window.DOMMatrix)p.setTransform(new DOMMatrix().scale(S/px));
+    return p;
+  });
+  shadeGrad=ctx.createLinearGradient(0,0,PW,0);
+  shadeGrad.addColorStop(0,'rgba(255,255,255,.15)');shadeGrad.addColorStop(.14,'rgba(255,255,255,.5)');
+  shadeGrad.addColorStop(.34,'rgba(255,255,255,0)');shadeGrad.addColorStop(.62,'rgba(0,0,0,0)');shadeGrad.addColorStop(1,'rgba(74,34,56,.28)');
+}
+function resize(){
+  const r=stage.getBoundingClientRect();if(!r.width)return;
+  dpr=Math.min(window.devicePixelRatio||1,2.5);sc=r.width/W;H=r.height/sc;gy=H-GROUND;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  stage.style.setProperty('--ground',GROUND*sc+'px');
+  makePatterns();
+}
+const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+
+function reset(){
+  pillars=[];pickups=[];parts=[];score=0;count=0;shield=false;inv=0;
+  Object.assign(bird,{x:BX,y:gy*.46,vy:0,a:0,wing:0,dead:false});
+  scoreEl.textContent='0';
+}
+function spawnPillar(x){
+  const prev=pillars[pillars.length-1];
+  const p={x,gapY:rnd(70+GAP/2,gy-70-GAP/2),th:count%4,passed:false,spr:[]};
+  for(let i=0;i<6;i++)p.spr.push({x:rnd(2,PW-2),y:rnd(7,CAPH-7),a:rnd(0,3),c:SPR[(Math.random()*SPR.length)|0]});
+  count++;
+  if(prev&&count>3&&!shield&&!pickups.length&&Math.random()<.22){
+    const y=Math.min(gy-60,Math.max(60,(prev.gapY+p.gapY)/2+rnd(-45,45)));
+    pickups.push({x:x-SPACING/2,y,seed:Math.random()*6});
+  }
+  pillars.push(p);
+}
+function burst(x,y,n,cols,spd,grav,size){
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=rnd(spd*.3,spd);
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-spd*.3,life:rnd(.5,.9),max:.9,c:cols[i%cols.length],r:rnd(size*.6,size),g:grav})}
+}
+function doFlash(){flashEl.classList.remove('go');void flashEl.offsetWidth;flashEl.classList.add('go')}
+function toast(msg){toastEl.textContent=msg;toastEl.classList.remove('go');void toastEl.offsetWidth;toastEl.classList.add('go')}
+function addScore(){
+  score++;scoreEl.textContent=score;scoreEl.classList.remove('bump');void scoreEl.offsetWidth;scoreEl.classList.add('bump');
+  if(score===10)toast('Bronze medal! Sunset rolls in');
+  else if(score===20)toast('Silver medal! Night falls');
+  else if(score===30)toast('Gold medal! Here comes dawn');
+}
+function popShield(){shield=false;inv=.9;burst(bird.x,bird.y,16,['#bff0ff','#4fc3ff','#ffffff'],260,300,4);doFlash()}
+function die(onGround){
+  bird.dead=true;doFlash();shake=.28;
+  burst(bird.x,bird.y,14,['#ffd23f','#fff0a6','#ff8a3d'],230,500,4.5);
+  if(navigator.vibrate)try{navigator.vibrate(60)}catch(e){}
+  if(onGround){state='over';overT=.5}else{state='dying';bird.vy=0}
+}
+function showOver(){
+  scoreEl.classList.add('hide');
+  const isBest=score>best&&score>0;if(isBest){best=score;try{localStorage.setItem('sugarflap.best',best)}catch(e){}}
+  $('fScore').textContent=score;$('fBest').textContent=best;$('bestChip').textContent='Best '+best;
+  $('newBest').classList.toggle('hide',!isBest);
+  const m=score>=30?'gold':score>=20?'silver':score>=10?'bronze':'none';
+  $('medal').className='medal '+m;
+  $('hint').textContent=m==='none'?`Reach 10 for bronze (${10-score} to go)`:m==='bronze'?`${20-score} more for silver`:m==='silver'?`${30-score} more for gold`:'Gold earned. Sweet flying!';
+  overEl.classList.add('show');canRestart=false;againBtn.disabled=true;
+  setTimeout(()=>{canRestart=true;againBtn.disabled=false;againBtn.focus({preventScroll:true})},600);
+}
+function restart(){
+  if(!canRestart)return;canRestart=false;
+  overEl.classList.remove('show');reset();state='ready';
+  readyEl.classList.add('again');readyEl.classList.remove('hide');stage.focus({preventScroll:true});
+}
+function flap(){bird.vy=FLAP;bird.wing=Math.PI/2}
+function press(){
+  if(state==='ready'){state='playing';readyEl.classList.add('hide');scoreEl.classList.remove('hide');spawnPillar(W+150);flap()}
+  else if(state==='playing')flap();
+  else if(state==='paused'){state='playing';pausedEl.classList.remove('show');flap()}
+}
+
+function circRect(cx,cy,r,x,y,w,h){const nx=Math.max(x,Math.min(cx,x+w)),ny=Math.max(y,Math.min(cy,y+h));return (cx-nx)**2+(cy-ny)**2<r*r}
+function hits(p){
+  const top=p.gapY-GAP/2,bot=p.gapY+GAP/2,x=bird.x,y=bird.y;
+  return circRect(x,y,BR,p.x,-3000,PW,3000+top-CAPH)||circRect(x,y,BR,p.x-5,top-CAPH,PW+10,CAPH)||
+         circRect(x,y,BR,p.x-5,bot,PW+10,CAPH)||circRect(x,y,BR,p.x,bot+CAPH,PW,gy-bot);
+}
+
+function step(dt){
+  t+=dt;const moving=state==='ready'||state==='playing';
+  if(moving)scroll+=SPEED*dt;
+  for(const c of clouds){c.x-=(moving?SPEED*c.sp:6)*dt;if(c.x<-90*c.s){c.x=W+rnd(10,80);c.y=rnd(.06,.42);c.s=rnd(.55,1.15)}}
+  phase+=(score/10-phase)*Math.min(1,dt*1.3);
+  if(state==='ready'){bird.y=gy*.46+Math.sin(t*5)*7;bird.a*=.9;bird.wing+=dt*11}
+  else if(state==='playing'){
+    bird.vy=Math.min(bird.vy+G*dt,MAXF);bird.y+=bird.vy*dt;if(bird.y<-40){bird.y=-40;bird.vy=0}
+    const ta=Math.max(-.45,Math.min(1.45,bird.vy/520));bird.a+=(ta-bird.a)*Math.min(1,dt*(ta>bird.a?6:16));
+    bird.wing+=dt*(bird.vy<0?28:12);
+    for(const p of pillars)p.x-=SPEED*dt;for(const k of pickups)k.x-=SPEED*dt;
+    pillars=pillars.filter(p=>p.x>-PW-20);pickups=pickups.filter(k=>k.x>-40);
+    const last=pillars[pillars.length-1];if(last&&last.x+SPACING<=W+40)spawnPillar(last.x+SPACING);
+    for(const p of pillars)if(!p.passed&&p.x+PW/2<bird.x){p.passed=true;addScore()}
+    for(const k of pickups){const ky=k.y+Math.sin(t*4+k.seed)*4;
+      if((k.x-bird.x)**2+(ky-bird.y)**2<(BR+17)**2){k.x=-999;shield=true;burst(k.x+999,ky,12,['#ffffff','#4fc3ff','#ffe14f'],200,0,3.5);toast('Shield up!')}}
+    if(inv<=0)for(const p of pillars){if(Math.abs(p.x+PW/2-bird.x)<PW&&hits(p)){if(shield)popShield();else{die(false);break}}}
+    if(state==='playing'&&bird.y+BR>=gy){
+      if(shield){popShield();bird.y=gy-BR-1;bird.vy=FLAP*1.1}else{bird.y=gy-BR;die(true)}
+    }
+  }else if(state==='dying'){
+    bird.vy=Math.min(bird.vy+G*dt,MAXF*1.3);bird.y+=bird.vy*dt;bird.a+=(1.57-bird.a)*Math.min(1,dt*8);
+    if(bird.y+BR>=gy){bird.y=gy-BR;state='over';overT=.45}
+  }
+  if(state==='over'&&overT>0){overT-=dt;if(overT<=0)showOver()}
+  inv=Math.max(0,inv-dt);shake=Math.max(0,shake-dt);
+  for(const q of parts){q.vy+=q.g*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt}
+  parts=parts.filter(q=>q.life>0);
+}
+
+function sky(){
+  const p=((phase%4)+4)%4,i=Math.floor(p),f=p-i,s=f*f*(3-2*f),a=KF[i],b=KF[(i+1)%4],o={};
+  for(const k in a)o[k]=Array.isArray(a[k])?a[k].map((v,j)=>v+(b[k][j]-v)*s):a[k]+(b[k]-a[k])*s;
+  return o;
+}
+function ell(x,y,rx,ry){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2)}
+function rr(x,y,w,h,r){ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const nearY=wx=>gy-52-16*Math.sin(wx*.021)-8*Math.sin(wx*.047+1.3);
+function hill(off,yf,col){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(0,gy+2);for(let x=0;x<=W+8;x+=8)ctx.lineTo(x,yf(x+off));ctx.lineTo(W+8,gy+2);ctx.fill()}
+
+function drawBackdrop(K){
+  const g=ctx.createLinearGradient(0,0,0,gy);g.addColorStop(0,css(K.top));g.addColorStop(1,css(K.bot));
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(K.stars>.02){ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=K.stars*(.55+.45*Math.sin(t*s.w+s.x));ctx.beginPath();ctx.arc(s.x,s.y*gy,s.r,0,7);ctx.fill()}ctx.globalAlpha=1}
+  if(K.sunA>.02){const x=W*.74,y=K.sunY*gy,gl=ctx.createRadialGradient(x,y,10,x,y,80);
+    gl.addColorStop(0,css(K.sunC,.5*K.sunA));gl.addColorStop(1,css(K.sunC,0));ctx.fillStyle=gl;ctx.fillRect(x-80,y-80,160,160);
+    ctx.fillStyle=css(K.sunC,K.sunA);ctx.beginPath();ctx.arc(x,y,28,0,7);ctx.fill()}
+  if(K.moonA>.02){const x=W*.25,y=K.moonY*gy,gl=ctx.createRadialGradient(x,y,10,x,y,70);
+    gl.addColorStop(0,`rgba(220,215,255,${.35*K.moonA})`);gl.addColorStop(1,'rgba(220,215,255,0)');ctx.fillStyle=gl;ctx.fillRect(x-70,y-70,140,140);
+    ctx.globalAlpha=K.moonA;ctx.fillStyle='#f6f3ff';ctx.beginPath();ctx.arc(x,y,21,0,7);ctx.fill();
+    ctx.fillStyle='rgba(185,175,225,.7)';for(const [a,b,r] of [[-6,-5,5],[7,4,3.5],[-3,9,2.6]]){ctx.beginPath();ctx.arc(x+a,y+b,r,0,7);ctx.fill()}ctx.globalAlpha=1}
+  ctx.fillStyle=css(mul([255,255,255],K.tint),K.cloud);
+  for(const c of clouds){ctx.save();ctx.translate(c.x,c.y*gy);ctx.scale(c.s,c.s);ctx.beginPath();
+    ctx.arc(0,0,16,0,7);ctx.arc(20,-9,21,0,7);ctx.arc(42,0,16,0,7);rr(-15,-2,72,18,9);ctx.fill();ctx.restore()}
+  const fo=scroll*.18;hill(fo,wx=>gy-112-22*Math.sin(wx*.011)-12*Math.sin(wx*.029+2),css(K.far));
+  const no=scroll*.45,k0=Math.floor((no-60)/110),k1=Math.floor((no+W+60)/110);
+  for(let k=k0;k<=k1;k++){const wx=k*110+hash(k)*50,x=wx-no,y=nearY(wx)+8,h=28+hash(k+9)*14,col=LOLLI[Math.floor(hash(k+3)*LOLLI.length)];
+    ctx.fillStyle=css(mul([250,244,248],K.tint));ctx.fillRect(x-1.5,y-h,3,h);
+    ctx.fillStyle=css(mul(col,K.tint));ctx.beginPath();ctx.arc(x,y-h-8,10,0,7);ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle=css(mul([255,255,255],K.tint),.75);ctx.beginPath();ctx.arc(x,y-h-8,5,0,4.6);ctx.stroke();
+    ctx.strokeStyle=OUT;ctx.beginPath();ctx.arc(x,y-h-8,10,0,7);ctx.stroke()}
+  hill(no,nearY,css(K.near));
+}
+
+function drawPillars(K,tintOn){
+  for(const p of pillars){
+    const top=p.gapY-GAP/2,bot=p.gapY+GAP/2,th=THEMES[p.th];
+    ctx.save();ctx.translate(p.x,0);ctx.lineWidth=2.5;ctx.strokeStyle=OUT;ctx.lineJoin='round';
+    const bodies=[[0,-10,PW,top-CAPH+10],[0,bot+CAPH,PW,gy-bot-CAPH+6]];
+    for(const b of bodies){ctx.fillStyle=pats[p.th];ctx.fillRect(...b);ctx.fillStyle=shadeGrad;ctx.fillRect(...b);ctx.strokeRect(...b)}
+    for(const cy of [top-CAPH,bot]){
+      ctx.beginPath();rr(-5,cy,PW+10,CAPH,9);ctx.fillStyle=th.c;ctx.fill();
+      ctx.fillStyle='rgba(74,34,56,.18)';ctx.fillRect(-3,cy+CAPH-7,PW+6,5);
+      ctx.stroke();ctx.fillStyle='rgba(255,255,255,.6)';ctx.beginPath();rr(1,cy+4,PW*.45,5,2.5);ctx.fill();
+      ctx.lineCap='round';ctx.lineWidth=2.6;
+      for(const s of p.spr){if(s.y<9&&s.x<PW*.5)continue;ctx.strokeStyle=s.c;ctx.beginPath();ctx.moveTo(s.x-2.5*Math.cos(s.a),cy+s.y-2.5*Math.sin(s.a));ctx.lineTo(s.x+2.5*Math.cos(s.a),cy+s.y+2.5*Math.sin(s.a));ctx.stroke()}
+      ctx.lineWidth=2.5;ctx.strokeStyle=OUT;
+    }
+    if(tintOn){ctx.globalCompositeOperation='multiply';ctx.fillStyle=css(K.tint);ctx.beginPath();
+      for(const b of bodies)ctx.rect(b[0]-1.5,b[1],b[2]+3,b[3]+1.5);rr(-6.5,top-CAPH-1.5,PW+13,CAPH+3,10);rr(-6.5,bot-1.5,PW+13,CAPH+3,10);ctx.fill();ctx.globalCompositeOperation='source-over'}
+    ctx.restore();
+  }
+}
+function drawPickups(){
+  for(const k of pickups){
+    const y=k.y+Math.sin(t*4+k.seed)*4,x=k.x;
+    const gl=ctx.createRadialGradient(x,y,4,x,y,30);gl.addColorStop(0,'rgba(140,225,255,.55)');gl.addColorStop(1,'rgba(140,225,255,0)');
+    ctx.fillStyle=gl;ctx.fillRect(x-30,y-30,60,60);
+    const b=ctx.createRadialGradient(x-5,y-6,2,x,y,17);b.addColorStop(0,'rgba(255,255,255,.95)');b.addColorStop(1,'rgba(110,210,255,.55)');
+    ctx.fillStyle=b;ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle=OUT;ctx.stroke();
+    ctx.save();ctx.translate(x,y+1);ctx.scale(1+Math.sin(t*6)*.05,1);ctx.beginPath();
+    ctx.moveTo(0,-9);ctx.quadraticCurveTo(5,-6,8,-6);ctx.quadraticCurveTo(8,4,0,9);ctx.quadraticCurveTo(-8,4,-8,-6);ctx.quadraticCurveTo(-5,-6,0,-9);
+    ctx.fillStyle='#29a9f0';ctx.fill();ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(-4.5,-5,2.5,8);ctx.restore();
+  }
+}
+function drawGround(K){
+  const tn=K.tint;ctx.fillStyle=css(mul([240,192,118],tn));ctx.fillRect(0,gy,W,H-gy);
+  const o=scroll%28;ctx.fillStyle=css(mul([224,166,92],tn));ctx.beginPath();
+  for(let x=-o-40;x<W+50;x+=28){ctx.moveTo(x,gy+16);ctx.lineTo(x+14,gy+16);ctx.lineTo(x-14,H);ctx.lineTo(x-28,H);ctx.closePath()}ctx.fill();
+  ctx.fillStyle='rgba(74,34,56,.12)';ctx.fillRect(0,gy+16,W,6);
+  ctx.fillStyle=css(mul([126,214,90],tn));ctx.fillRect(0,gy,W,12);ctx.beginPath();
+  const o2=scroll%14;for(let x=-o2;x<W+14;x+=14){ctx.moveTo(x+7,gy+12);ctx.arc(x,gy+12,7,0,Math.PI)}ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,gy+2,W,3);
+  ctx.fillStyle=OUT;ctx.fillRect(0,gy-1.5,W,3);
+}
+function drawBird(){
+  const b=bird;ctx.save();ctx.translate(b.x,b.y);
+  if(shield){const r=26+Math.sin(t*6)*1.2,g=ctx.createRadialGradient(-6,-8,2,0,0,r);
+    g.addColorStop(0,'rgba(255,255,255,.35)');g.addColorStop(.7,'rgba(140,225,255,.12)');g.addColorStop(1,'rgba(80,200,255,.4)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='rgba(60,190,255,.95)';ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.arc(0,0,r-5,-2.5,-1.7);ctx.stroke()}
+  if(inv>0&&Math.floor(inv*14)%2===0)ctx.globalAlpha=.4;
+  ctx.rotate(b.a);ctx.lineWidth=2.4;ctx.strokeStyle=OUT;ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-14,-3);ctx.lineTo(-25,-9);ctx.lineTo(-21,-1);ctx.lineTo(-26,6);ctx.lineTo(-13,5);ctx.closePath();ctx.fillStyle='#f5b100';ctx.fill();ctx.stroke();
+  ell(0,0,18,15.5);ctx.fillStyle='#ffd23f';ctx.fill();
+  ctx.save();ctx.clip();ell(3,8,13,8.5);ctx.fillStyle='#fff0a6';ctx.fill();ctx.restore();
+  ell(0,0,18,15.5);ctx.stroke();
+  ctx.fillStyle='rgba(255,110,150,.55)';ell(6,5,3.8,2.8);ctx.fill();
+  if(b.dead){ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(5,-9);ctx.lineTo(12,-2);ctx.moveTo(12,-9);ctx.lineTo(5,-2);ctx.stroke();ctx.lineWidth=2.4}
+  else{ell(9,-5,7,7.2);ctx.fillStyle='#fff';ctx.fill();ctx.stroke();ell(11,-4.5,3.5,3.8);ctx.fillStyle='#22131f';ctx.fill();ell(12.4,-6.2,1.3,1.3);ctx.fillStyle='#fff';ctx.fill()}
+  ell(17.5,5.2,6.2,2.9);ctx.fillStyle='#ee5f2a';ctx.fill();ctx.stroke();
+  ell(19.5,1,7.8,3.7);ctx.fillStyle='#ff8a3d';ctx.fill();ctx.stroke();
+  const wa=b.dead?.4:state==='ready'?Math.sin(b.wing)*.5:Math.sin(b.wing)*.75;
+  ctx.save();ctx.translate(-4,3);ctx.rotate(wa);ell(-3,0,9.5,6.3);ctx.fillStyle='#ffbf1f';ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-8,1);ctx.lineTo(0,1);ctx.strokeStyle='rgba(74,34,56,.45)';ctx.lineWidth=1.6;ctx.stroke();ctx.restore();
+  ctx.strokeStyle=OUT;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(-3,-15);ctx.quadraticCurveTo(-2,-23,4,-21);ctx.moveTo(1,-15);ctx.quadraticCurveTo(4,-21,9,-18);ctx.stroke();
+  ctx.restore();
+}
+function render(){
+  ctx.setTransform(dpr*sc,0,0,dpr*sc,0,0);
+  const K=sky(),tintOn=K.tint[0]+K.tint[1]+K.tint[2]<758;
+  ctx.save();
+  if(shake>0&&!reduced){const m=shake/.28*7;ctx.translate(rnd(-m,m),rnd(-m,m))}
+  drawBackdrop(K);drawPillars(K,tintOn);drawPickups();drawGround(K);
+  for(const q of parts){ctx.globalAlpha=Math.max(0,q.life/q.max);ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill()}
+  ctx.globalAlpha=1;drawBird();ctx.restore();
+}
+
+let last=performance.now(),acc=0;
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;acc+=dt;
+  while(acc>=STEP){step(STEP);acc-=STEP}
+  render();requestAnimationFrame(frame);
+}
+
+const UI='.card,.inst,.ios';
+stage.addEventListener('pointerdown',e=>{if(e.target.closest(UI))return;iosHint.classList.remove('on');e.preventDefault();stage.focus({preventScroll:true});press()},{passive:false});
+stage.addEventListener('touchstart',e=>{if(!e.target.closest(UI))e.preventDefault()},{passive:false});
+
+// Installable app: offline cache + install button
+const installBtn=$('install'),iosHint=$('iosHint');
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let deferred=null;
+if(!standalone&&isIOS)installBtn.classList.add('on');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)installBtn.classList.add('on')});
+window.addEventListener('appinstalled',()=>{deferred=null;installBtn.classList.remove('on');iosHint.classList.remove('on')});
+installBtn.addEventListener('click',async()=>{
+  if(deferred){deferred.prompt();try{const r=await deferred.userChoice;if(r.outcome==='accepted')installBtn.classList.remove('on')}catch(e){}deferred=null}
+  else iosHint.classList.toggle('on');
+});
+if('serviceWorker' in navigator&&location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+stage.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('gesturestart',e=>e.preventDefault());
+againBtn.addEventListener('click',restart);
+window.addEventListener('keydown',e=>{
+  if(!['Space','ArrowUp','KeyW','Enter'].includes(e.code))return;
+  e.preventDefault();if(e.repeat)return;
+  if(state==='over'){if(canRestart)restart()}else press();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing'){state='paused';pausedEl.classList.add('show')}last=performance.now()});
+window.addEventListener('blur',()=>{if(state==='playing'){state='paused';pausedEl.classList.add('show')}});
+
+reset();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
